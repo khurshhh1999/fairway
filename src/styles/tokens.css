@@ -1,0 +1,51 @@
+/* Fairway design tokens — "private members' club" direction:
+   deep baize felt, ivory card stock, oxblood + brass accents, scorecard paper. */
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap');
+
+:root {
+  --felt-900: #0c2a1f;
+  --felt-800: #123a2b;
+  --felt-700: #1a4c38;
+  --felt-600: #235e46;
+  --felt-line: rgba(233, 222, 190, 0.14);
+
+  --ivory: #f6efdf;
+  --ivory-shade: #e6dcc3;
+  --paper: #fbf7ec;
+  --ink: #1c1a16;
+  --ink-soft: #5b5547;
+  --pencil: #3d4a5c;
+
+  --oxblood: #8e2a2a;
+  --oxblood-deep: #6d1e1f;
+  --brass: #c9a24a;
+  --brass-soft: #e3c77f;
+  --flag: #d9472b;
+  --sky: #9cc5c9;
+
+  --red-suit: #a3242a;
+  --black-suit: #1d1b18;
+
+  --good: #4f9d6b;
+  --bad: #c0563f;
+
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-body: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  --radius-card: 9px;
+  --radius-sm: 6px;
+  --radius-md: 12px;
+
+  --shadow-card: 0 1px 0 rgba(255,255,255,.5) inset, 0 2px 3px rgba(0,0,0,.25), 0 8px 18px -6px rgba(0,0,0,.45);
+  --shadow-lift: 0 1px 0 rgba(255,255,255,.5) inset, 0 6px 10px rgba(0,0,0,.25), 0 22px 40px -10px rgba(0,0,0,.55);
+
+  /* card size scale (width; height = width * 1.4) */
+  --card-sm: 46px;
+  --card-md: 72px;
+  --card-lg: 92px;
+}
+
+@media (max-width: 720px) {
+  :root { --card-md: 56px; --card-lg: 70px; --card-sm: 38px; }
+}
