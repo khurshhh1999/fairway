@@ -1,11 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import type { Card, Rank, Suit } from '../game/types';
+import type { Card } from '../game/types';
+import { c, VALUES } from './cardValues';
 import PlayingCard from '../ui/PlayingCard';
 import { scoreGrid, columnPairs } from '../game/engine';
 import './HowToPlay.css';
-
-const c = (rank: Rank, suit: Suit, faceUp = true, n = 0): Card => ({ id: `h-${rank}${suit}-${n}`, rank, suit, faceUp });
 
 function Grid({ cards, size = 'md', showPairs = true }: { cards: Card[]; size?: 'sm' | 'md'; showPairs?: boolean }) {
   const pairs = columnPairs(cards);
@@ -17,14 +16,6 @@ function Grid({ cards, size = 'md', showPairs = true }: { cards: Card[]; size?: 
     </div>
   );
 }
-
-const VALUES: { cards: Card[]; value: string; note: string }[] = [
-  { cards: [c('2', 'H'), c('2', 'S')], value: '−2', note: 'The best card in the deck' },
-  { cards: [c('K', 'C')], value: '0', note: 'Kings are free' },
-  { cards: [c('A', 'D')], value: '1', note: 'Aces are one' },
-  { cards: [c('5', 'S'), c('9', 'H')], value: 'face', note: '3 through 10 count as printed' },
-  { cards: [c('J', 'D'), c('Q', 'S')], value: '10', note: 'Jacks & queens: avoid' },
-];
 
 const QUIZ_GRID = [c('7', 'H', true, 1), c('K', 'S', true, 1), c('Q', 'D', true, 1), c('7', 'C', true, 1), c('3', 'S', true, 1), c('2', 'H', true, 1)];
 const QUIZ_ANSWER = scoreGrid(QUIZ_GRID, true); // 0 + (0+3) + (10-2) = 11

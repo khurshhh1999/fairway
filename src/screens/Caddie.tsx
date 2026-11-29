@@ -36,14 +36,18 @@ export default function Caddie({ state, advice, seat, tipsOn, showHint, onToggle
   const [live, setLive] = useState<boolean | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
+  // Only look for Claude once the caddie is switched on; with tips off the panel makes no requests at all.
   useEffect(() => {
-    fetch('/api/coach').then((r) => r.json()).then((d) => setLive(Boolean(d.configured))).catch(() => setLive(false));
-  }, []);
+    if (!tipsOn || live !== null) return;
+    let gone = false;
+    fetch('/api/coach').then((r) => r.json()).then((d) => { if (!gone) setLive(Boolean(d.configured)); }).catch(() => { if (!gone) setLive(false); });
+    return () => { gone = true; };
+  }, [tipsOn, live]);
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }); }, [msgs, busy]);
 
   async function ask(question: string) {
     const text = question.trim();
-    if (!text || busy) return;
+    if (!text || busy || !tipsOn) return;
     setQ('');
     setMsgs((m) => [...m, { from: 'you', text }]);
     setBusy(true);
@@ -72,55 +76,55 @@ export default function Caddie({ state, advice, seat, tipsOn, showHint, onToggle
   const submit = (e: FormEvent) => { e.preventDefault(); void ask(q); };
 
   return (
-    <section className="caddie" aria-label="Caddie">
+    <section className={`caddie ${tipsOn ? '' : 'off'}`} aria-label="Caddie">
       <header className="caddie-head">
         <div className="caddie-avatar" aria-hidden>
           <svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="17" r="8" fill="var(--ivory-shade)" /><path d="M6 14c0-6 4-9 9-9s9 3 9 9z" fill="var(--oxblood)" /><path d="M5 14h17c3 0 5 1 6 2H5z" fill="var(--oxblood-deep)" /></svg>
         </div>
         <div>
           <div className="display caddie-title">The Caddie</div>
-          <div className="caddie-status mono">{live === null ? 'CHECKING…' : live ? 'CLAUDE CONNECTED' : 'RULEBOOK MODE'}</div>
+          <div className="caddie-status mono">{!tipsOn ? 'OFF' : live === null ? 'CHECKING…' : live ? 'CLAUDE CONNECTED' : 'RULEBOOK MODE'}</div>
         </div>
-        <label className="caddie-switch" title="Highlight suggested moves">
+        <label className="caddie-switch" title="Turn the caddie's advice on or off">
           <input type="checkbox" checked={tipsOn} onChange={onToggleTips} />
           <span>Tips</span>
         </label>
       </header>
 
-      <AnimatePresence mode="wait">
-        {advice && (
-          <motion.div key={advice.reason} className="caddie-tip" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-            {tipsOn ? (
-              <>
+      {!tipsOn ? (
+        <p className="caddie-off">The caddie is off for this round.</p>
+      ) : (
+        <>
+          <AnimatePresence mode="wait">
+            {advice && (
+              <motion.div key={advice.reason} className="caddie-tip" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
                 <p>{advice.reason}</p>
                 <button className="link-btn" onClick={onToggleHint}>{showHint ? 'Hide the highlight' : 'Show me where'}</button>
-              </>
-            ) : (
-              <p className="muted">Tips are off. Flip the switch if you'd like a nudge.</p>
+              </motion.div>
             )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </AnimatePresence>
 
-      {msgs.length > 0 && (
-        <div className="caddie-chat" ref={scroller}>
-          {msgs.map((m, i) => (
-            <motion.div key={i} className={`bubble ${m.from}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-              {m.text}
-              {m.note && <span className="bubble-note">{m.note}</span>}
-            </motion.div>
-          ))}
-          {busy && <div className="bubble caddie typing"><i /><i /><i /></div>}
-        </div>
+          {msgs.length > 0 && (
+            <div className="caddie-chat" ref={scroller}>
+              {msgs.map((m, i) => (
+                <motion.div key={i} className={`bubble ${m.from}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+                  {m.text}
+                  {m.note && <span className="bubble-note">{m.note}</span>}
+                </motion.div>
+              ))}
+              {busy && <div className="bubble caddie typing"><i /><i /><i /></div>}
+            </div>
+          )}
+
+          <div className="caddie-quick">
+            {QUICK.map((t) => <button key={t} onClick={() => void ask(t)} disabled={busy}>{t}</button>)}
+          </div>
+          <form className="caddie-ask" onSubmit={submit}>
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask the caddie anything…" aria-label="Ask the caddie" maxLength={300} />
+            <button className="btn btn-brass btn-sm" disabled={busy || !q.trim()}>Ask</button>
+          </form>
+        </>
       )}
-
-      <div className="caddie-quick">
-        {QUICK.map((t) => <button key={t} onClick={() => void ask(t)} disabled={busy}>{t}</button>)}
-      </div>
-      <form className="caddie-ask" onSubmit={submit}>
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask the caddie anything…" aria-label="Ask the caddie" maxLength={300} />
-        <button className="btn btn-brass btn-sm" disabled={busy || !q.trim()}>Ask</button>
-      </form>
     </section>
   );
 }
