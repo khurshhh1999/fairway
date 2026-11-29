@@ -1,0 +1,167 @@
+/* PlayingCard — ivory card stock on baize. Depends on tokens.css. */
+
+.pc {
+  --pc-w: var(--card-md);
+  position: relative;
+  width: var(--pc-w);
+  height: calc(var(--pc-w) * 1.4);
+  flex: none;
+  perspective: calc(var(--pc-w) * 9);
+  border-radius: var(--radius-card);
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pc--sm { --pc-w: var(--card-sm); }
+.pc--md { --pc-w: var(--card-md); }
+.pc--lg { --pc-w: var(--card-lg); }
+
+.pc-lift {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+  transition: transform 180ms cubic-bezier(.3, .7, .3, 1);
+}
+
+.pc-flipper {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  border-radius: var(--radius-card);
+}
+
+.pc-face {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow: var(--shadow-card);
+  transition: box-shadow 180ms ease, filter 200ms ease;
+}
+.pc-face svg { display: block; }
+
+/* Card stock: warm paper + very faint fibre grain + soft edge vignette. */
+.pc-face--front {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(120% 90% at 50% 45%, transparent 60%, rgba(120, 96, 50, 0.10) 100%),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .38  0 0 0 0 .25  0 0 0 .55 0'/></filter><rect width='120' height='120' filter='url(%23n)' opacity='.22'/></svg>"),
+    repeating-linear-gradient(0deg, rgba(90, 70, 30, 0.010) 0 1px, transparent 1px 4px);
+  border: 1px solid rgba(60, 45, 20, 0.18);
+}
+
+.pc-face--back {
+  transform: rotateY(180deg);
+  background: var(--ivory);
+  border: 1px solid rgba(60, 45, 20, 0.22);
+}
+
+/* ---------- empty slot ---------- */
+.pc-slot {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+  border: 1.5px dashed rgba(233, 222, 190, 0.28);
+  background: rgba(6, 24, 17, 0.28);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- clickable ---------- */
+.pc--clickable { cursor: pointer; }
+.pc--clickable:hover .pc-lift,
+.pc--clickable:focus-visible .pc-lift { transform: translateY(-4px); }
+.pc--clickable:hover .pc-face,
+.pc--clickable:focus-visible .pc-face { box-shadow: var(--shadow-lift); }
+.pc--clickable:focus-visible .pc-lift::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: calc(var(--radius-card) + 4px);
+  border: 2px solid var(--ivory);
+  pointer-events: none;
+}
+.pc--clickable:active .pc-lift { transform: translateY(-1px); transition-duration: 60ms; }
+
+/* ---------- highlight rings ---------- */
+.pc-lift::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: calc(var(--radius-card) + 3px);
+  pointer-events: none;
+  opacity: 0;
+  z-index: 2;
+}
+.pc--hl-target .pc-lift::before {
+  opacity: 1;
+  border: 2px solid var(--brass);
+  box-shadow: 0 0 0 1px rgba(12, 42, 31, 0.6), 0 0 10px rgba(201, 162, 74, 0.45);
+  animation: pc-pulse-ring 1.5s ease-in-out infinite;
+}
+.pc--hl-good .pc-lift::before {
+  opacity: 1;
+  border: 2px solid var(--good);
+  box-shadow: 0 0 0 1px rgba(12, 42, 31, 0.6), 0 0 12px rgba(79, 157, 107, 0.55);
+}
+.pc--hl-bad .pc-lift::before {
+  opacity: 1;
+  border: 2px solid var(--bad);
+  box-shadow: 0 0 0 1px rgba(12, 42, 31, 0.6), 0 0 12px rgba(192, 86, 63, 0.55);
+}
+.pc--hl-hint .pc-lift::before {
+  opacity: 1;
+  inset: -3px;
+  border: 1px solid rgba(227, 199, 127, 0.85);
+  box-shadow: 0 0 18px 5px rgba(227, 199, 127, 0.55);
+  animation: pc-pulse-glow 2.2s ease-in-out infinite;
+}
+
+@keyframes pc-pulse-ring {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 1px rgba(12, 42, 31, 0.6), 0 0 6px rgba(201, 162, 74, 0.35); }
+  50% { transform: scale(1.025); box-shadow: 0 0 0 1px rgba(12, 42, 31, 0.6), 0 0 16px rgba(201, 162, 74, 0.7); }
+}
+@keyframes pc-pulse-glow {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+/* ---------- dim ---------- */
+/* filter on the faces, not the flipper: a filter would flatten preserve-3d */
+.pc--dim .pc-face { filter: saturate(0.5) brightness(0.62) sepia(0.15); }
+.pc--dim .pc-slot { opacity: 0.55; }
+
+/* ---------- PAIR · 0 ribbon ---------- */
+.pc-pair {
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 2px 7px 2px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--oxblood-deep);
+  background: linear-gradient(var(--brass-soft), var(--brass));
+  border: 1px solid rgba(80, 55, 10, 0.55);
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.pc--sm .pc-pair { font-size: 7.5px; padding: 1px 4px; bottom: -6px; }
+@media (prefers-reduced-motion: reduce) {
+  .pc-lift, .pc-face { transition: none; }
+  .pc--hl-target .pc-lift::before,
+  .pc--hl-hint .pc-lift::before { animation: none; opacity: 1; }
+}
+
+/* No sticky hover-lift on touch screens */
+@media (hover: none) {
+  .pc--clickable:hover .pc-lift { transform: none; }
+}
+
+/* On the small opponent cards the text ribbon is unreadable and overlaps neighbours: show a brass edge instead */
+.pc--sm .pc-pair { font-size: 0; padding: 0; width: 70%; height: 4px; bottom: -2px; border-radius: 2px; }
