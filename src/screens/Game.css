@@ -1,6 +1,7 @@
 .game { min-height: 100vh; min-height: 100dvh; padding: 14px clamp(12px, 2.5vw, 32px) 24px; max-width: 1400px; margin: 0 auto; position: relative; z-index: 1; display: grid; grid-template-rows: auto 1fr; gap: 12px; }
 .game-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
 .game-top > :first-child { justify-self: start; }
+.game-top-actions { display: flex; align-items: center; gap: 6px; }
 .game-hole { display: flex; align-items: baseline; gap: 10px; }
 .game-hole-num { font-size: 30px; font-weight: 800; line-height: 1; }
 .game-hole-num small { font-size: 15px; font-weight: 400; color: rgba(246,239,223,.55); }
@@ -40,8 +41,9 @@
 .deck-stack { position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: var(--card-md); height: calc(var(--card-md) * 1.4); pointer-events: none; }
 .deck-shadow { position: absolute; left: 2px; right: -3px; bottom: -6px; border-radius: 0 0 var(--radius-card) var(--radius-card); background: repeating-linear-gradient(180deg, #e9dfc8 0 1px, #b9ad90 1px 2px); box-shadow: 0 6px 10px rgba(0,0,0,.4); transform: translateY(100%) translateY(-8px); }
 .held-slot { min-width: var(--card-lg); }
-.held-wrap { filter: drop-shadow(0 18px 18px rgba(0,0,0,.4)); }
-.held-empty { width: var(--card-lg); height: calc(var(--card-lg) * 1.4); border-radius: var(--radius-card); border: 1px dashed rgba(233,222,190,.2); }
+.held-box { position: relative; width: var(--card-lg); height: calc(var(--card-lg) * 1.4); }
+.held-box::before { content: ''; position: absolute; inset: 0; border-radius: var(--radius-card); border: 1px dashed rgba(233,222,190,.2); }
+.held-wrap { position: absolute; inset: 0; filter: drop-shadow(0 18px 18px rgba(0,0,0,.4)); }
 .discard-stack { position: relative; }
 .discard-stack .under { position: absolute; inset: 0; transform: rotate(-5deg); pointer-events: none; z-index: 0; }
 .discard-stack .top { position: relative; z-index: 1; }
@@ -177,3 +179,70 @@
 .peek-bar { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); translate: -50% 0; z-index: 50; filter: drop-shadow(0 10px 18px rgba(0,0,0,.6)); }
 .peek-btn { display: none; }
 @media (max-width: 1020px) { .peek-btn { display: inline-flex; } }
+
+/* Phones: the table holds still. Every row keeps a constant size whatever is drawn, held or said. */
+.instruction-tip .tip-short { display: none; }
+@media (max-width: 720px) {
+  .game-top { min-height: 50px; }
+  .game-turn { line-height: 1.25; }
+  .game-top .btn-sm { min-height: 40px; min-width: 40px; }
+
+  .center .pile { width: calc(var(--card-md) + 16px); }
+  .center .held-slot { width: calc(var(--card-lg) + 34px); min-width: 0; }
+  .pile-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .seat-score { min-width: 3.4em; text-align: center; }
+
+  /* Instruction strip: 3 lines of instruction, plus 2 lines of caddie tip when tips are on. */
+  .instruction { width: 100%; height: 66px; padding: 6px 10px; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+  .instruction.with-tip { height: 107px; }
+  .instruction-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; line-height: 18px; }
+  .instruction-tip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; margin-top: 4px; padding-top: 4px; font-size: 12.5px; line-height: 16px; }
+  .instruction-tip .tip-full { display: none; }
+  .instruction-tip .tip-short { display: inline; }
+
+  .my-head { width: 100%; justify-content: center; }
+  .my-score strong { display: inline-block; min-width: 2ch; text-align: left; }
+}
+@media (max-width: 400px) {
+  .game-hole-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+/* In-game rules sheet */
+.rules-scrim { padding: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); }
+.rules-sheet {
+  width: min(520px, 100%); gap: 16px; align-content: start;
+  max-height: calc(100vh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto; overscroll-behavior: contain; background-attachment: local;
+}
+.rules-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rules-head h2 { margin: 0; }
+.rules-close { color: var(--ink); box-shadow: inset 0 0 0 1px #cfc4a8; min-height: 40px; min-width: 40px; }
+.rules-sheet section { display: grid; gap: 8px; }
+.rules-sheet h3 { margin: 0; font-size: 19px; font-weight: 600; color: var(--ink); }
+.rules-sheet p, .rules-sheet li { margin: 0; font-size: 15px; line-height: 1.5; color: var(--ink-soft); }
+.rules-sheet strong { color: var(--ink); }
+.rules-values { --card-sm: 30px; list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rules-values li { display: grid; grid-template-columns: 66px 40px 1fr; align-items: center; gap: 8px; }
+.rules-value-cards { display: flex; gap: 4px; }
+.rules-value-num { font-size: 17px; font-weight: 600; color: var(--oxblood); text-align: center; }
+.rules-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.rules-sheet > .btn-primary { justify-self: end; }
+@media (max-width: 720px) {
+  .rules-sheet { padding: 18px 16px; gap: 14px; }
+  .rules-sheet > .btn-primary { justify-self: stretch; }
+}
+
+.caddie-off { margin: 0; font-size: 13.5px; line-height: 1.5; color: rgba(246,239,223,.75); }
+
+/* Wider screens: reserve room for the longest instruction so the hand below never hops when the text wraps. */
+@media (min-width: 721px) {
+  .instruction { min-height: 54px; display: flex; flex-direction: column; justify-content: center; }
+}
+@media (min-width: 721px) and (max-width: 1020px) {
+  .instruction { width: min(520px, 100%); height: 54px; overflow: hidden; }
+  .instruction.with-tip { height: 104px; }
+  .instruction-tip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  .instruction-tip .tip-full { display: none; }
+  .instruction-tip .tip-short { display: inline; }
+}

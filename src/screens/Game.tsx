@@ -9,6 +9,7 @@ import { narrateAction, short } from '../lib/describe';
 import PlayingCard from '../ui/PlayingCard';
 import Caddie from './Caddie';
 import Scorecard from './Scorecard';
+import RulesSheet from './RulesSheet';
 import './Game.css';
 
 type HL = 'none' | 'target' | 'good' | 'bad' | 'hint';
@@ -58,6 +59,7 @@ export default function Game({ config, profile, onUpdateProfile, onExit, onResta
   const [showHint, setShowHint] = useState(profile.prefs.caddieTips);
   const [overlay, setOverlay] = useState<'none' | 'hole' | 'final'>('none');
   const [confirmExit, setConfirmExit] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const statsDone = useRef(false);
   const holeCounted = useRef(resume?.game.phase === 'hole-over' ? resume.game.hole : 0); // don't count a resumed hole twice
 
@@ -76,8 +78,10 @@ export default function Game({ config, profile, onUpdateProfile, onExit, onResta
 
   const me = state.players[viewer];
   const myTurn = turnPhase && state.current === viewer && me.isHuman;
-  const advice = useMemo(() => adviseHuman(state, viewer), [state, viewer]);
-  const hintAction = profile.prefs.caddieTips && showHint ? advice?.action : undefined;
+  const tipsOn = profile.prefs.caddieTips;
+  // With the caddie switched off there is no advice at all: nothing is computed, highlighted or shown.
+  const advice = useMemo(() => (tipsOn ? adviseHuman(state, viewer) : null), [state, viewer, tipsOn]);
+  const hintAction = tipsOn && showHint ? advice?.action : undefined;
 
   // Sounds from engine events
   useEffect(() => {
@@ -90,8 +94,9 @@ export default function Game({ config, profile, onUpdateProfile, onExit, onResta
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.lastEvent]);
 
-  // AI driver
+  // AI driver (paused while the rules sheet is open, so nothing happens behind it)
   useEffect(() => {
+    if (rulesOpen) return;
     if (state.phase === 'hole-over' || state.phase === 'game-over') return;
     let actor: number | null = null;
     if (state.phase === 'setup') {
@@ -103,7 +108,14 @@ export default function Game({ config, profile, onUpdateProfile, onExit, onResta
     if (actor === null) return;
     const t = setTimeout(() => dispatch(chooseAction(state, actor!)), AI_DELAY[state.phase as keyof typeof AI_DELAY] ?? 700);
     return () => clearTimeout(t);
-  }, [state]);
+  }, [state, rulesOpen]);
+
+  useEffect(() => {
+    if (!rulesOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setRulesOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [rulesOpen]);
 
   // Hole end → overlay (after reveal animation) + stats
   useEffect(() => {
@@ -175,7 +187,10 @@ export default function Game({ config, profile, onUpdateProfile, onExit, onResta
   return (
     <main className="game">
       <header className="game-top">
-        <button className="btn btn-ghost btn-sm" onClick={() => (state.phase === 'game-over' ? onExit() : setConfirmExit(true))}>← Clubhouse</button>
+        <div className="game-top-actions">
+          <button className="btn btn-ghost btn-sm" onClick={() => (state.phase === 'game-over' ? onExit() : setConfirmExit(true))}>← Clubhouse</button>
+          <button className="btn btn-ghost btn-sm" aria-haspopup="dialog" onClick={() => setRulesOpen(true)}>Rules</button>
+        </div>
         <div className="game-hole">
           <span className="game-hole-label">Hole</span>
           <span className="display game-hole-num">{state.hole}<small> / {config.holes}</small></span>
@@ -226,14 +241,17 @@ export default function Game({ config, profile, onUpdateProfile, onExit, onResta
               </div>
 
               <div className="pile held-slot">
-                <AnimatePresence>
-                  {state.held ? (
-                    <motion.div key="held" className="held-wrap" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                      <PlayingCard card={state.held.card} faceUp size="lg" layoutId={state.held.card.id} highlight={state.players[state.current].isHuman ? 'good' : 'none'} />
-                    </motion.div>
-                  ) : <div className="held-empty" />}
-                </AnimatePresence>
-                <span className="pile-label mono">{state.held ? (state.current === you ? 'IN YOUR HAND' : `${state.players[state.current].name.toUpperCase()} HOLDS`) : 'DRAWN CARD'}</span>
+                {/* Fixed-size box: the drawn card sits on top of the empty outline, so the row never changes height */}
+                <div className="held-box">
+                  <AnimatePresence>
+                    {state.held && (
+                      <motion.div key={state.held.card.id} className="held-wrap" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                        <PlayingCard card={state.held.card} faceUp size="lg" layoutId={state.held.card.id} highlight={state.players[state.current].isHuman ? 'good' : 'none'} />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+                <span className="pile-label mono">{state.held ? (state.current === you || (multi && state.current === viewer) ? 'IN YOUR HAND' : `${state.players[state.current].name.toUpperCase()} HOLDS`) : 'DRAWN CARD'}</span>
               </div>
 
               <div className="pile">
@@ -255,12 +273,19 @@ export default function Game({ config, profile, onUpdateProfile, onExit, onResta
             </div>
 
             <div className={`my-seat ${myTurn || (state.phase === 'setup' && activeHuman === viewer) ? 'active' : ''}`}>
-              <AnimatePresence mode="wait">
-                <motion.div key={instruction} className="instruction" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.2 }}>
-                  {instruction}
-                  {profile.prefs.caddieTips && advice && <span className="instruction-tip"><strong>Caddie:</strong> {advice.reason}</span>}
-                </motion.div>
-              </AnimatePresence>
+              {/* The paper strip stays put (fixed height on phones); only its text fades between messages */}
+              <div className={`instruction ${tipsOn ? 'with-tip' : ''}`}>
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.div key={instruction} className="instruction-body" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }} transition={{ duration: 0.16 }}>
+                    <span className="instruction-text">{instruction}</span>
+                    {advice && (
+                      <span className="instruction-tip">
+                        <strong>Caddie:</strong> <span className="tip-full">{advice.reason}</span><span className="tip-short">{tipHeadline(advice.reason)}</span>
+                      </span>
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+              </div>
               <div className="grid grid-md">
                 {me.grid.map((c, idx) => {
                   const t = gridTarget(idx);
@@ -285,7 +310,7 @@ export default function Game({ config, profile, onUpdateProfile, onExit, onResta
             state={state}
             advice={advice}
             seat={viewer}
-            tipsOn={profile.prefs.caddieTips}
+            tipsOn={tipsOn}
             showHint={showHint}
             onToggleHint={() => setShowHint((v) => !v)}
             onToggleTips={() => onUpdateProfile({ ...profile, prefs: { ...profile.prefs, caddieTips: !profile.prefs.caddieTips } })}
@@ -312,6 +337,7 @@ export default function Game({ config, profile, onUpdateProfile, onExit, onResta
             <span className="display">{handoff}</span> — you're up
           </motion.div>
         )}
+        {rulesOpen && <RulesSheet key="rules" onClose={() => setRulesOpen(false)} />}
         {confirmExit && (
           <motion.div key="confirm-exit" className="modal-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setConfirmExit(false)}>
             <motion.div className="modal paper small" role="dialog" aria-modal="true" initial={{ y: 20 }} animate={{ y: 0 }} onClick={(e) => e.stopPropagation()}>
@@ -338,6 +364,12 @@ function DealIn({ children, delay }: { children: React.ReactNode; delay: number 
   );
 }
 
+/** The first clause of a caddie reason ("Swap the Queen for your face-up 9"), for the short tip on phones. */
+function tipHeadline(reason: string): string {
+  const head = reason.split(/[:.]/, 1)[0].trim();
+  return head ? `${head}.` : reason;
+}
+
 function getInstruction(s: GameState, seat: number, multi: boolean): string {
   const me = s.players[seat];
   const who = multi ? `${me.name}: ` : '';
@@ -350,7 +382,7 @@ function getInstruction(s: GameState, seat: number, multi: boolean): string {
   if (s.phase === 'game-over') return 'That\'s the round!';
   if (s.current !== seat || !me.isHuman) return `${s.players[s.current].name} is thinking…`;
   const top = s.discard[s.discard.length - 1];
-  const finalNote = s.closer !== null ? ' This is your final turn!' : '';
+  const finalNote = s.closer !== null ? ' Your final turn!' : '';
   if (s.phase === 'draw') return `${multi ? `${me.name}, your` : 'Your'} shot: draw from the deck, or take the ${top ? short(top) : 'top card'} from the discard.${finalNote}`;
   if (s.phase === 'holding') {
     if (s.held?.from === 'discard') return `${who}Tap one of your cards to swap the ${short(s.held.card)} in. (Discard pickups must be kept.)`;
