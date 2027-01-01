@@ -47,7 +47,7 @@ export async function restoreSession(): Promise<Profile | null> {
     const r = await fetch('/api/account', { credentials: 'same-origin' });
     const d = (await r.json()) as { available?: boolean; profile?: Profile | null };
     serverAccounts = Boolean(d.available);
-    if (d.profile) return d.profile;
+    if (d.profile) return resumePending(d.profile);
   } catch {
     serverAccounts = false;
   }
@@ -67,7 +67,7 @@ export async function login(username: string, password: string): Promise<Profile
   const { ok, status, data } = await post({ action: 'login', username, password });
   if (status === 503 && data.error === 'unavailable') { serverAccounts = false; return localLogin(username, password); }
   if (!ok || !data.profile) throw new Error(data.error && data.error !== 'forbidden' ? data.error : 'Could not sign in. Try again.');
-  return data.profile;
+  return resumePending(data.profile);
 }
 
 export async function logout(p: Profile | null): Promise<void> {
@@ -75,11 +75,72 @@ export async function logout(p: Profile | null): Promise<void> {
   if (p && !p.guest && !p.local) { try { await post({ action: 'logout' }); } catch { /* offline: cookie expires on its own */ } }
 }
 
-/** Save stats and settings. Fire-and-forget: a failed save never interrupts play. */
+/**
+ * Save stats and settings. Never interrupts play: the newest save waits in this browser until the server
+ * confirms it, and is retried (with growing pauses, when the connection returns, and on the next visit).
+ */
 export function saveProfile(p: Profile) {
   if (p.guest) return;
   if (p.local) { localSave(p); return; }
-  void post({ action: 'save', stats: p.stats, prefs: p.prefs }).catch(() => undefined);
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify({ user: p.username, stats: p.stats, prefs: p.prefs })); } catch { /* storage blocked */ }
+  attempt = 0;
+  void flushPending();
+}
+
+const PENDING_KEY = 'fairway.pendingSave.v1';
+const RETRY_MS = [2_000, 5_000, 15_000, 45_000, 120_000];
+interface Pending { user: string; stats: Stats; prefs: Profile['prefs'] }
+let sending = false;
+let attempt = 0;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+function readPending(): Pending | null {
+  try { return JSON.parse(localStorage.getItem(PENDING_KEY) || 'null') as Pending | null; } catch { return null; }
+}
+
+async function flushPending(): Promise<void> {
+  if (sending) return;
+  const raw = localStorage.getItem(PENDING_KEY);
+  const job = readPending();
+  if (!raw || !job) return;
+  sending = true;
+  clearTimeout(retryTimer);
+  let done = false;
+  try {
+    const r = await fetch('/api/account', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', keepalive: true,
+      body: JSON.stringify({ action: 'save', stats: job.stats, prefs: job.prefs }),
+    });
+    // Saved, or refused for good (signed out, rejected): either way there is nothing left to retry.
+    done = r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429);
+  } catch { /* offline */ }
+  sending = false;
+  if (done) {
+    if (localStorage.getItem(PENDING_KEY) === raw) localStorage.removeItem(PENDING_KEY);
+    else void flushPending(); // a newer save arrived meanwhile
+    return;
+  }
+  retryTimer = setTimeout(() => void flushPending(), RETRY_MS[Math.min(attempt++, RETRY_MS.length - 1)]);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => { attempt = 0; void flushPending(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void flushPending(); });
+}
+
+/** A save from an earlier visit that never reached the server: keep its numbers and send it now. */
+function resumePending(p: Profile): Profile {
+  const job = readPending();
+  if (!job) return p;
+  if (job.user !== p.username) { localStorage.removeItem(PENDING_KEY); return p; }
+  void flushPending();
+  const a = p.stats, b = job.stats;
+  const bests = [a.bestTotal, b.bestTotal].filter((v): v is number => v !== null);
+  return { ...p, prefs: job.prefs, stats: {
+    gamesPlayed: Math.max(a.gamesPlayed, b.gamesPlayed), wins: Math.max(a.wins, b.wins),
+    bestTotal: bests.length ? Math.min(...bests) : null,
+    holesPlayed: Math.max(a.holesPlayed, b.holesPlayed), pairsMade: Math.max(a.pairsMade, b.pairsMade),
+  } };
 }
 
 // ---- browser-only fallback --------------------------------------------------
