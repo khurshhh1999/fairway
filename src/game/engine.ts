@@ -9,7 +9,7 @@ import type {
   Rank,
   Suit,
 } from './types';
-import { shuffle } from './rng';
+import { nextRandom, shuffle } from './rng';
 
 export const RANKS: readonly Rank[] = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 export const SUITS: readonly Suit[] = ['S', 'H', 'D', 'C'];
@@ -139,8 +139,10 @@ export function createGame(config: GameConfig): GameState {
       holeScores: [] as number[],
     })),
   ];
-  // Dealer is the last seat so the human (seat 0) acts first on hole 1.
-  return dealHole(config, players, players.length - 1, 1, seed);
+  // Solo: the dealer is the last seat, so you act first on hole 1. Pass-and-play: the first dealer is drawn
+  // at random (unless a seed pins the game), so the same person doesn't open every round.
+  const dealer = extra.length > 0 && config.seed === undefined ? Math.floor(nextRandom(seed ^ 0x9e3779b9)[0] * players.length) : players.length - 1;
+  return dealHole(config, players, dealer, 1, seed);
 }
 
 // ---------- legality ----------

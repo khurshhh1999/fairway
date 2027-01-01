@@ -7,7 +7,7 @@ export interface AccountResult { status: number; body: Record<string, unknown>; 
 
 interface Stats { gamesPlayed: number; wins: number; bestTotal: number | null; holesPlayed: number; pairsMade: number }
 interface Prefs { caddieTips: boolean; sound: boolean }
-interface UserRow { username: string; displayName: string; createdAt: number; salt: string; hash: string; stats: Stats; prefs: Prefs }
+interface UserRow { username: string; displayName: string; createdAt: number; salt: string; hash: string; stats: Stats; prefs: Prefs; lastSeenAt?: number; lastPlayedAt?: number }
 
 const COOKIE = 'fw_session';
 const SESSION_DAYS = 30;
@@ -15,6 +15,7 @@ const SESSION_TTL = SESSION_DAYS * 86_400;
 const MAX_FAILS = 8; // per username and per IP, per 15 minutes
 const FAIL_WINDOW = 15 * 60;
 const MAX_SIGNUPS_PER_IP = 5; // per day
+const SEEN_EVERY = 60 * 60 * 1000;
 
 const USERNAME = /^[a-z0-9_.-]{3,20}$/;
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -67,6 +68,11 @@ export async function accountGet(meta: AccountMeta): Promise<AccountResult> {
   if (!storeAvailable) return { status: 200, body: { available: false, profile: null } };
   try {
     const u = await sessionUser(meta);
+    // Note when a signed-in member opens the app (at most one write an hour).
+    if (u && Date.now() - (u.lastSeenAt ?? 0) > SEEN_EVERY) {
+      u.lastSeenAt = Date.now();
+      await store.set(`user:${u.username}`, JSON.stringify(u)).catch(() => undefined);
+    }
     return { status: 200, body: { available: true, profile: u ? publicProfile(u) : null } };
   } catch {
     return { status: 200, body: { available: false, profile: null } };
@@ -99,6 +105,7 @@ export async function accountPost(input: unknown, meta: AccountMeta): Promise<Ac
           hash: (await scrypt(password, salt)).toString('hex'),
           stats: emptyStats(),
           prefs: { caddieTips: true, sound: true },
+          lastSeenAt: Date.now(),
         };
         if (!(await store.set(`user:${username}`, JSON.stringify(user), { onlyIfNew: true }))) return fail(409, 'That username is taken.');
         return startSession(user, meta);
@@ -138,7 +145,19 @@ export async function accountPost(input: unknown, meta: AccountMeta): Promise<Ac
         const gamesPlayed = int(s.gamesPlayed, 1e6), wins = int(s.wins, 1e6), holesPlayed = int(s.holesPlayed, 1e7), pairsMade = int(s.pairsMade, 1e7);
         const bestTotal = s.bestTotal === null ? null : typeof s.bestTotal === 'number' && Number.isInteger(s.bestTotal) && Math.abs(s.bestTotal) < 1000 ? s.bestTotal : undefined;
         if (gamesPlayed === null || wins === null || holesPlayed === null || pairsMade === null || bestTotal === undefined || wins > gamesPlayed) return fail(400, 'bad request');
-        user.stats = { gamesPlayed, wins, bestTotal, holesPlayed, pairsMade };
+        // Counters only ever go up, so a late or repeated save can never roll a record back.
+        const old = user.stats;
+        const played = holesPlayed > old.holesPlayed || gamesPlayed > old.gamesPlayed;
+        const bests = [old.bestTotal, bestTotal].filter((v): v is number => v !== null);
+        user.stats = {
+          gamesPlayed: Math.max(old.gamesPlayed, gamesPlayed),
+          wins: Math.max(old.wins, wins),
+          bestTotal: bests.length ? Math.min(...bests) : null,
+          holesPlayed: Math.max(old.holesPlayed, holesPlayed),
+          pairsMade: Math.max(old.pairsMade, pairsMade),
+        };
+        user.lastSeenAt = Date.now();
+        if (played) user.lastPlayedAt = user.lastSeenAt;
         user.prefs = { caddieTips: p.caddieTips !== false, sound: p.sound !== false };
         await store.set(`user:${user.username}`, JSON.stringify(user));
         return { status: 200, body: { profile: publicProfile(user) } };
